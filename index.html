@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rollit</title>
+  <style>
+    :root {
+      --green: #477b55;
+      --green-dark: #315d3d;
+      --board: #789b76;
+      --ink: #1d2b22;
+      --muted: #647168;
+      --panel: #ffffff;
+      --line: #dce5dd;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 28px 18px;
+      color: var(--ink);
+      background: linear-gradient(135deg, #edf3ed, #f8faf7);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .app { max-width: 1000px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 22px; }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); letter-spacing: .12em; }
+    .subtitle { margin: 6px 0 0; color: var(--muted); }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(280px, 620px) minmax(220px, 280px);
+      gap: 24px;
+      align-items: start;
+    }
+    .board-wrap, .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 12px 30px #213b2810;
+    }
+    .board-wrap { padding: clamp(10px, 2vw, 18px); }
+    #board {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      aspect-ratio: 1;
+      overflow: hidden;
+      border: 2px solid #263a2a;
+      border-radius: 5px;
+      background: var(--board);
+    }
+    .cell {
+      display: grid;
+      place-items: center;
+      min-width: 0;
+      padding: 4px;
+      border: 1px solid #263a2a;
+      background: transparent;
+      cursor: pointer;
+      position: relative;
+    }
+    .cell:focus-visible { outline: 3px solid #fff; outline-offset: -5px; z-index: 1; }
+    .cell:disabled { cursor: default; }
+    .hole {
+      width: 58%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: #454d47;
+      border: 2px solid #202a23;
+      box-shadow: inset 0 3px 6px #0005;
+    }
+    .disc {
+      width: 82%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 2px solid #26332a;
+      box-shadow: inset 0 3px 5px #ffffff70, 0 2px 3px #0004;
+    }
+    .cell.legal::after {
+      content: "";
+      position: absolute;
+      width: 17%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: #ffffffa8;
+      border: 1px solid #263a2a;
+      pointer-events: none;
+    }
+    .cell.legal:hover { background: #ffffff20; }
+    .panel { padding: 20px; }
+    h2 { margin: 0 0 14px; font-size: 1.05rem; letter-spacing: .04em; }
+    label { display: block; margin-bottom: 8px; color: var(--muted); font-size: .92rem; }
+    select, button {
+      width: 100%;
+      min-height: 42px;
+      border-radius: 10px;
+      font: inherit;
+    }
+    select {
+      padding: 8px 10px;
+      border: 1px solid #cbd8ce;
+      background: #fff;
+      margin-bottom: 22px;
+    }
+    .scores { display: grid; gap: 10px; margin: 0 0 22px; }
+    .score-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfdfb;
+    }
+    .player-name { display: flex; align-items: center; gap: 9px; }
+    .swatch { width: 15px; height: 15px; border-radius: 50%; border: 1px solid #26332a; }
+    .score-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .actions { display: grid; gap: 9px; }
+    button {
+      padding: 9px 12px;
+      border: 0;
+      background: var(--green);
+      color: white;
+      font-weight: 650;
+      cursor: pointer;
+      transition: background .15s, transform .15s;
+    }
+    button:hover:not(:disabled) { background: var(--green-dark); }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button.secondary { background: #e8efe9; color: #294331; }
+    button.secondary:hover:not(:disabled) { background: #d9e6dc; }
+    button:disabled { opacity: .48; cursor: not-allowed; }
+    #status {
+      margin-top: 18px;
+      min-height: 54px;
+      padding: 13px 15px;
+      border-radius: 12px;
+      background: #edf4ee;
+      color: #294331;
+      line-height: 1.4;
+    }
+    .rules {
+      margin-top: 18px;
+      color: var(--muted);
+      font-size: .86rem;
+      line-height: 1.5;
+    }
+    @media (max-width: 720px) {
+      body { padding: 18px 12px; }
+      .layout { grid-template-columns: 1fr; }
+      .panel { order: -1; }
+      .scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>ROLLIT</h1>
+      <p class="subtitle">Verover de ballen van je tegenstanders</p>
+    </header>
+
+    <section class="layout" aria-label="Rollit-spel">
+      <div class="board-wrap">
+        <div id="board" role="group" aria-label="Speelbord van 6 bij 6"></div>
+      </div>
+
+      <aside class="panel">
+        <h2>INSTELLINGEN</h2>
+        <label for="playerCount">Aantal spelers</label>
+        <select id="playerCount">
+          <option value="2" selected>2 spelers</option>
+          <option value="3">3 spelers</option>
+          <option value="4">4 spelers</option>
+        </select>
+
+        <h2>SCORE</h2>
+        <div id="scores" class="scores" aria-live="polite"></div>
+
+        <div class="actions">
+          <button id="newGame">Nieuw spel</button>
+          <button id="aiMove" class="secondary">Sterke AI: doe een zet</button>
+          <button id="undo" class="secondary">Laatste zet ongedaan maken</button>
+        </div>
+
+        <div id="status" role="status" aria-live="polite">Welkom bij Rollit!</div>
+        <p class="rules">
+          Klik op een leeg vakje naast een bal. Als je ballen kunt veroveren,
+          is een veroverende zet verplicht. De AI zoekt meerdere beurten vooruit en weegt positie, hoeken, mobiliteit en score mee.
+        </p>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    const N = 6;
+    const NAMES = ["Rood", "Groen", "Geel", "Blauw"];
+    const COLORS = ["tomato", "limegreen", "gold", "dodgerblue"];
+    const DIRECTIONS = [
+      [-1, -1], [-1, 0], [-1, 1],
+      [ 0, -1],           [ 0, 1],
+      [ 1, -1], [ 1, 0], [ 1, 1]
+    ];
+
+    let board = [];
+    let playerCount = 2;
+    let turn = 1; // 1 = Rood
+    let gameOver = false;
+    let history = [];
+    let statusMessage = "Welkom bij Rollit!";
+
+    const boardElement = document.getElementById("board");
+    const scoresElement = document.getElementById("scores");
+    const statusElement = document.getElementById("status");
+    const playerCountElement = document.getElementById("playerCount");
+    const undoButton = document.getElementById("undo");
+
+    function inBounds(row, col) {
+      return row >= 0 && row < N && col >= 0 && col < N;
+    }
+
+    function piecesToFlip(row, col, player) {
+      if (board[row][col] !== 0) return [];
+      const result = [];
+
+      for (const [dr, dc] of DIRECTIONS) {
+        let r = row + dr;
+        let c = col + dc;
+        const line = [];
+
+        while (inBounds(r, c) && board[r][c] !== 0 && board[r][c] !== player) {
+          line.push([r, c]);
+          r += dr;
+          c += dc;
+        }
+
+        if (line.length > 0 && inBounds(r, c) && board[r][c] === player) {
+          result.push(...line);
+        }
+      }
+      return result;
+    }
+
+    function hasNeighbor(row, col) {
+      for (const [dr, dc] of DIRECTIONS) {
+        const r = row + dr;
+        const c = col + dc;
+        if (inBounds(r, c) && board[r][c] !== 0) return true;
+      }
+      return false;
+    }
+
+    function validMoves(player) {
+      const moves = [];
+
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (board[r][c] === 0 && hasNeighbor(r, c)) {
+            moves.push({ row: r, col: c, flips: piecesToFlip(r, c, player) });
+          }
+        }
+      }
+
+      // Veroveren is verplicht als dat mogelijk is.
+      const captures = moves.filter(move => move.flips.length > 0);
+      return captures.length > 0 ? captures : moves;
+    }
+
+    function countScore(player) {
+      return board.flat().filter(value => value === player).length;
+    }
+
+    function saveState() {
+      history.push({
+        board: board.map(row => [...row]),
+        turn,
+        gameOver
+      });
+    }
+
+    function undoMove() {
+      if (history.length === 0) {
+        statusMessage = "Er zijn geen zetten om terug te draaien.";
+        render();
+        return;
+      }
+
+      const previous = history.pop();
+      board = previous.board;
+      turn = previous.turn;
+      gameOver = previous.gameOver;
+      statusMessage = "Laatste zet ongedaan gemaakt.";
+      render();
+    }
+
+    function render() {
+      boardElement.innerHTML = "";
+      const moves = gameOver ? [] : validMoves(turn);
+      const legalKeys = new Set(moves.map(move => `${move.row},${move.col}`));
+
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          const value = board[r][c];
+          const cell = document.createElement("button");
+          cell.type = "button";
+          cell.className = "cell";
+          cell.setAttribute("aria-label", `Rij ${r + 1}, kolom ${c + 1}${value ? `, ${NAMES[value - 1]}` : ", leeg"}`);
+
+          if (value === 0) {
+            const hole = document.createElement("span");
+            hole.className = "hole";
+            cell.appendChild(hole);
+          } else {
+            const disc = document.createElement("span");
+            disc.className = "disc";
+            disc.style.backgroundColor = COLORS[value - 1];
+            cell.appendChild(disc);
+          }
+
+          const isLegal = legalKeys.has(`${r},${c}`);
+          if (isLegal) cell.classList.add("legal");
+          cell.disabled = gameOver || !isLegal;
+          cell.addEventListener("click", () => play(r, c));
+          boardElement.appendChild(cell);
+        }
+      }
+
+      scoresElement.innerHTML = "";
+      for (let player = 1; player <= playerCount; player++) {
+        const row = document.createElement("div");
+        row.className = "score-row";
+
+        const name = document.createElement("span");
+        name.className = "player-name";
+        const swatch = document.createElement("span");
+        swatch.className = "swatch";
+        swatch.style.backgroundColor = COLORS[player - 1];
+        const label = document.createElement("span");
+        label.textContent = NAMES[player - 1];
+        name.append(swatch, label);
+
+        const score = document.createElement("span");
+        score.className = "score-value";
+        score.textContent = `${countScore(player)} ballen`;
+        row.append(name, score);
+        scoresElement.appendChild(row);
+      }
+
+      if (gameOver) {
+        const highest = Math.max(...Array.from({ length: playerCount }, (_, i) => countScore(i + 1)));
+        const winners = Array.from({ length: playerCount }, (_, i) => i + 1)
+          .filter(player => countScore(player) === highest)
+          .map(player => NAMES[player - 1]);
+        statusMessage = `SPEL AFGELOPEN! Winnaar: ${winners.join(" en ")}`;
+      } else if (statusMessage === "Welkom bij Rollit!" || statusMessage === "Nieuw spel gestart.") {
+        statusMessage = `Aan de beurt: ${NAMES[turn - 1]}`;
+      }
+
+      statusElement.textContent = statusMessage;
+      undoButton.disabled = history.length === 0;
+      document.getElementById("aiMove").disabled = gameOver || moves.length === 0;
+    }
+
+    function newGame() {
+      board = Array.from({ length: N }, () => Array(N).fill(0));
+      history = [];
+
+      // Officiële beginopstelling uit de aangeleverde Julia-code.
+      board[2][2] = 1; // Rood
+      board[2][3] = 3; // Geel
+      board[3][2] = 4; // Blauw
+      board[3][3] = 2; // Groen
+
+      turn = 1;
+      gameOver = false;
+      statusMessage = "Aan de beurt: Rood";
+      render();
+    }
+
+    function play(row, col) {
+      if (gameOver) return false;
+
+      const player = turn;
+      const moves = validMoves(player);
+      const chosen = moves.find(move => move.row === row && move.col === col);
+
+      if (!chosen) {
+        statusMessage = "Ongeldige zet! Kies een toegestaan vakje.";
+        render();
+        return false;
+      }
+
+      saveState();
+      board[row][col] = player;
+
+      for (const [r, c] of chosen.flips) {
+        board[r][c] = player;
+      }
+
+      turn = (player % playerCount) + 1;
+
+      // Net als in de oorspronkelijke code eindigt het spel bij een vol bord.
+      if (board.every(rowValues => rowValues.every(value => value !== 0))) {
+        gameOver = true;
+      } else {
+        statusMessage = `Aan de beurt: ${NAMES[turn - 1]}`;
+      }
+
+      render();
+      return true;
+    }
+
+    // Sterke zoek-AI: kijkt meerdere beurten vooruit en beoordeelt
+    // materiaal, positie, hoeken, mobiliteit en het aantal veroveringen.
+    function aiMovesFor(position, player) {
+      const moves = [];
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (position[r][c] !== 0) continue;
+          let adjacent = false;
+          for (const [dr, dc] of DIRECTIONS) {
+            const rr = r + dr, cc = c + dc;
+            if (inBounds(rr, cc) && position[rr][cc] !== 0) {
+              adjacent = true;
+              break;
+            }
+          }
+          if (!adjacent) continue;
+
+          const flips = [];
+          for (const [dr, dc] of DIRECTIONS) {
+            let rr = r + dr, cc = c + dc;
+            const line = [];
+            while (inBounds(rr, cc) && position[rr][cc] !== 0 && position[rr][cc] !== player) {
+              line.push([rr, cc]);
+              rr += dr;
+              cc += dc;
+            }
+            if (line.length && inBounds(rr, cc) && position[rr][cc] === player) {
+              flips.push(...line);
+            }
+          }
+          moves.push({ row: r, col: c, flips });
+        }
+      }
+      const captures = moves.filter(move => move.flips.length > 0);
+      return captures.length ? captures : moves;
+    }
+
+    function aiApply(position, move, player) {
+      const next = position.map(row => [...row]);
+      next[move.row][move.col] = player;
+      for (const [r, c] of move.flips) next[r][c] = player;
+      return next;
+    }
+
+    function aiPositionValue(row, col) {
+      const edgeDistance = Math.min(row, col, N - 1 - row, N - 1 - col);
+      if ((row === 0 || row === N - 1) && (col === 0 || col === N - 1)) return 9;
+      if (edgeDistance === 0) return 3;
+      if (edgeDistance === 1) return -1;
+      return 0;
+    }
+
+    function aiEvaluate(position, players) {
+      const material = Array(players + 1).fill(0);
+      const positional = Array(players + 1).fill(0);
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          const owner = position[r][c];
+          if (owner) {
+            material[owner]++;
+            positional[owner] += aiPositionValue(r, c);
+          }
+        }
+      }
+
+      const empty = N * N - material.slice(1).reduce((a, b) => a + b, 0);
+      const values = Array(players + 1).fill(0);
+      for (let p = 1; p <= players; p++) {
+        // Materiaal telt zwaarder naarmate het bord voller raakt.
+        const materialWeight = empty < 10 ? 18 : 7;
+        const ownMobility = aiMovesFor(position, p).length;
+        let opponents = 0;
+        for (let q = 1; q <= players; q++) {
+          if (q !== p) opponents += material[q] * materialWeight + positional[q] * 3;
+        }
+        const own = material[p] * materialWeight + positional[p] * 3;
+        const averageOpponent = players > 1 ? opponents / (players - 1) : 0;
+        values[p] = own - averageOpponent + ownMobility * 2.2;
+      }
+      return values;
+    }
+
+    function aiMoveOrder(position, moves, player) {
+      return moves.map(move => {
+        const next = aiApply(position, move, player);
+        const immediate = move.flips.length * 2.5 + aiPositionValue(move.row, move.col) * 3;
+        const cornerBonus = (move.row === 0 || move.row === N - 1) &&
+                            (move.col === 0 || move.col === N - 1) ? 18 : 0;
+        return { move, value: immediate + cornerBonus + aiEvaluate(next, playerCount)[player] * 0.015 };
+      }).sort((a, b) => b.value - a.value).map(item => item.move);
+    }
+
+    function aiSearch(position, player, depth, rootPlayer, passCount = 0) {
+      if (depth <= 0 || position.every(row => row.every(value => value !== 0))) {
+        return aiEvaluate(position, playerCount);
+      }
+
+      const moves = aiMovesFor(position, player);
+      if (!moves.length) {
+        // Een speler zonder zet slaat in de zoekboom zijn beurt over.
+        if (passCount >= playerCount - 1) return aiEvaluate(position, playerCount);
+        const nextPlayer = (player % playerCount) + 1;
+        return aiSearch(position, nextPlayer, depth - 1, rootPlayer, passCount + 1);
+      }
+
+      const ordered = aiMoveOrder(position, moves, player);
+      // Beam search: diep zoeken in de meest kansrijke zetten.
+      const beamWidth = depth >= 3 ? 7 : 9;
+      const candidates = ordered.slice(0, beamWidth);
+      let bestValues = null;
+      let bestUtility = -Infinity;
+
+      for (const move of candidates) {
+        const nextPosition = aiApply(position, move, player);
+        const nextPlayer = (player % playerCount) + 1;
+        const values = aiSearch(nextPosition, nextPlayer, depth - 1, rootPlayer, 0);
+        if (values[player] > bestUtility) {
+          bestUtility = values[player];
+          bestValues = values;
+        }
+      }
+      return bestValues || aiEvaluate(position, playerCount);
+    }
+
+    function aiMove() {
+      if (gameOver) return;
+      const moves = validMoves(turn);
+
+      if (moves.length === 0) {
+        statusMessage = "De AI heeft geen geldige zet. Er kan niet worden overgeslagen volgens de huidige spelregels.";
+        render();
+        return;
+      }
+
+      statusMessage = `AI denkt vooruit voor ${NAMES[turn - 1]}…`;
+      render();
+
+      // Zoek op een kopie: de echte spelstand verandert pas na de keuze.
+      const rootPlayer = turn;
+      const ordered = aiMoveOrder(board, moves, rootPlayer);
+      let bestMove = ordered[0];
+      let bestValue = -Infinity;
+      const searchDepth = playerCount === 2 ? 5 : 4;
+
+      for (const move of ordered) {
+        const nextPosition = aiApply(board, move, rootPlayer);
+        const nextPlayer = (rootPlayer % playerCount) + 1;
+        const values = aiSearch(nextPosition, nextPlayer, searchDepth - 1, rootPlayer, 0);
+        if (values[rootPlayer] > bestValue) {
+          bestValue = values[rootPlayer];
+          bestMove = move;
+        }
+      }
+
+      play(bestMove.row, bestMove.col);
+    }
+
+    playerCountElement.addEventListener("change", event => {
+      playerCount = Number(event.target.value);
+      newGame();
+    });
+
+    document.getElementById("newGame").addEventListener("click", newGame);
+    document.getElementById("aiMove").addEventListener("click", aiMove);
+    undoButton.addEventListener("click", undoMove);
+
+    newGame();
+  </script>
+</body>
+</html>
